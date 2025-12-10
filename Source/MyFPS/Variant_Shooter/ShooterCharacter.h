@@ -14,7 +14,11 @@ class UPawnNoiseEmitterComponent;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FBulletCountUpdatedDelegate, int32, MagazineSize, int32, Bullets);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FDamagedDelegate, float, LifePercent);
-DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FEnergyCostedDelegate, float, EnergyPercent);
+
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FSUpdateSprintMeterDelegate, float, Percentage);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FSSprintStateChangedDelegate, bool, bSprinting);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FSRecoverStateChangedDelegate, bool, bRecovering);
+
 /**
  *  A player controllable first person shooter character
  *  Manages a weapon inventory through the IShooterWeaponHolder interface
@@ -38,7 +42,7 @@ protected:
 	/** Switch weapon input action */
 	UPROPERTY(EditAnywhere, Category ="Input")
 	UInputAction* SwitchWeaponAction;
-
+	
 	/** Name of the first person mesh weapon socket */
 	UPROPERTY(EditAnywhere, Category ="Weapons")
 	FName FirstPersonWeaponSocket = FName("HandGrip_R");
@@ -65,17 +69,11 @@ protected:
 	/** Current MP remaining to this character */
 	float CurrentMP = 0.0f;
 
-	UPROPERTY(EditAnywhere, Category="Attribute")
-	float JumpCost = 30.0f;
-
-	UPROPERTY(EditAnywhere, Category="Attribute")
-	float RunCost = 1.5f;
-
 	/** Team ID for this character*/
 	UPROPERTY(EditAnywhere, Category="Team")
 	uint8 TeamByte = 0;
 
-	/** List of weapons picked up by the character */
+	/** List of weapons picked up by the character */ 
 	TArray<AShooterWeapon*> OwnedWeapons;
 
 	/** Weapon currently equipped and ready to shoot with */
@@ -94,9 +92,6 @@ public:
 	/** Damaged delegate */
 	FDamagedDelegate OnDamaged;
 
-	/** Energy Cost delegate */
-	FEnergyCostedDelegate OnEnergyCosted;
-
 public:
 
 	/** Constructor */
@@ -112,7 +107,7 @@ protected:
 
 	/** Set up input action bindings */
 	virtual void SetupPlayerInputComponent(UInputComponent* InputComponent) override;
-
+	
 public:
 
 	/** Handle incoming damage */
@@ -179,4 +174,67 @@ protected:
 
 	/** Called from the respawn timer to destroy this character and force the PC to respawn */
 	void OnRespawn();
+
+protected:
+
+	/** Fire weapon input action */
+	UPROPERTY(EditAnywhere, Category ="Input")
+	UInputAction* SprintAction;
+
+	/** If true, we're sprinting */
+	bool bSprinting = false;
+
+	/** If true, we're recovering stamina */
+	bool bRecovering = false;
+
+	/** Default walk speed when not sprinting or recovering */
+	UPROPERTY(EditAnywhere, Category="Walk")
+	float WalkSpeed = 250.0f;
+
+	/** Time interval for sprinting stamina ticks */
+	UPROPERTY(EditAnywhere, Category="Sprint", meta = (ClampMin = 0, ClampMax = 1, Units = "s"))
+	float SprintFixedTickTime = 0.03333f;
+
+	/** Sprint stamina amount. Maxes at SprintTime */
+	float SprintMeter = 0.0f;
+
+	/** How long we can sprint for, in seconds */
+	UPROPERTY(EditAnywhere, Category="Sprint", meta = (ClampMin = 0, ClampMax = 10, Units = "s"))
+	float SprintTime = 20.0f;
+
+	/** Walk speed while sprinting */
+	UPROPERTY(EditAnywhere, Category="Sprint", meta = (ClampMin = 0, ClampMax = 10, Units = "cm/s"))
+	float SprintSpeed = 600.0f;
+
+	/** Walk speed while recovering stamina */
+	UPROPERTY(EditAnywhere, Category="Recovery", meta = (ClampMin = 0, ClampMax = 10, Units = "cm/s"))
+	float RecoveringWalkSpeed = 150.0f;
+
+	/** Time it takes for the sprint meter to recover */
+	UPROPERTY(EditAnywhere, Category="Recovery", meta = (ClampMin = 0, ClampMax = 10, Units = "s"))
+	float RecoveryTime = 5.0f;
+
+	/** Sprint tick timer */
+	FTimerHandle SprintTimer;
+
+	/** Starts sprinting behavior */
+	UFUNCTION(BlueprintCallable, Category = "Input")
+	void DoStartSprint();
+
+	/** Stops sprinting behavior */
+	UFUNCTION(BlueprintCallable, Category="Input")
+	void DoEndSprint();
+
+	/** Called while sprinting at a fixed time interval */
+	void SprintFixedTick();
+
+public:
+
+	/** Delegate called when the sprint meter should be updated */
+	FSUpdateSprintMeterDelegate OnSprintMeterUpdated;
+
+	/** Delegate called when we start and stop sprinting */
+	FSSprintStateChangedDelegate OnSprintStateChanged;
+	
+	FSRecoverStateChangedDelegate OnRecoverStateChanged;
 };

@@ -40,10 +40,6 @@ protected:
 	/** Move Input Action */
 	UPROPERTY(EditAnywhere, Category ="Input")
 	UInputAction* MoveAction;
-
-	/** Run Input Action */
-	UPROPERTY(EditAnywhere, Category ="Input")
-	UInputAction* RunAction;
 	
 	/** Look Input Action */
 	UPROPERTY(EditAnywhere, Category ="Input")

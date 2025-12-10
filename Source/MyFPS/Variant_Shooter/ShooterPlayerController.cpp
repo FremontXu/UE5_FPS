@@ -28,11 +28,10 @@ void AShooterPlayerController::BeginPlay()
 			{
 				// add the controls to the player screen
 				MobileControlsWidget->AddToPlayerScreen(0);
-
-			} else {
-
+			}
+			else
+			{
 				UE_LOG(LogMyFPS, Error, TEXT("Could not spawn mobile controls widget."));
-
 			}
 		}
 
@@ -42,13 +41,11 @@ void AShooterPlayerController::BeginPlay()
 		if (BulletCounterUI)
 		{
 			BulletCounterUI->AddToPlayerScreen(0);
-
-		} else {
-
-			UE_LOG(LogMyFPS, Error, TEXT("Could not spawn bullet counter widget."));
-
 		}
-		
+		else
+		{
+			UE_LOG(LogMyFPS, Error, TEXT("Could not spawn bullet counter widget."));
+		}
 	}
 }
 
@@ -58,7 +55,8 @@ void AShooterPlayerController::SetupInputComponent()
 	if (IsLocalPlayerController())
 	{
 		// add the input mapping contexts
-		if (UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer()))
+		if (UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<
+			UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer()))
 		{
 			for (UInputMappingContext* CurrentContext : DefaultMappingContexts)
 			{
@@ -96,6 +94,10 @@ void AShooterPlayerController::OnPossess(APawn* InPawn)
 
 		// force update the life bar
 		ShooterCharacter->OnDamaged.Broadcast(1.0f);
+
+		ShooterCharacter->OnSprintMeterUpdated.AddDynamic(this, &AShooterPlayerController::OnSprintMeterUpdated);
+		ShooterCharacter->OnSprintStateChanged.AddDynamic(this, &AShooterPlayerController::OnSprintStateChanged);
+		ShooterCharacter->OnRecoverStateChanged.AddDynamic(this, &AShooterPlayerController::OnRecoverStateChanged);
 	}
 }
 
@@ -116,7 +118,8 @@ void AShooterPlayerController::OnPawnDestroyed(AActor* DestroyedActor)
 		// spawn a character at the player start
 		const FTransform SpawnTransform = RandomPlayerStart->GetActorTransform();
 
-		if (AShooterCharacter* RespawnedCharacter = GetWorld()->SpawnActor<AShooterCharacter>(CharacterClass, SpawnTransform))
+		if (AShooterCharacter* RespawnedCharacter = GetWorld()->SpawnActor<AShooterCharacter>(
+			CharacterClass, SpawnTransform))
 		{
 			// possess the character
 			Possess(RespawnedCharacter);
@@ -138,5 +141,29 @@ void AShooterPlayerController::OnPawnDamaged(float LifePercent)
 	if (IsValid(BulletCounterUI))
 	{
 		BulletCounterUI->BP_Damaged(LifePercent);
+	}
+}
+
+void AShooterPlayerController::OnSprintMeterUpdated(float Percent)
+{
+	if (IsValid(BulletCounterUI))
+	{
+		BulletCounterUI->BP_SprintMeterUpdated(Percent);
+	}
+}
+
+void AShooterPlayerController::OnSprintStateChanged(bool bSprinting)
+{
+	if (IsValid(BulletCounterUI))
+	{
+		BulletCounterUI->BP_SprintStateChanged(bSprinting);
+	}
+}
+
+void AShooterPlayerController::OnRecoverStateChanged(bool bRecovering)
+{
+	if (IsValid(BulletCounterUI))
+	{
+		BulletCounterUI->BP_RecoverStateChanged(bRecovering);
 	}
 }

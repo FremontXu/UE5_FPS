@@ -32,6 +32,16 @@ void AShooterCharacter::BeginPlay()
 
 	// update the HUD
 	OnDamaged.Broadcast(1.0f);
+
+	// initialize sprint meter to max
+	SprintMeter = SprintTime;
+
+	// Initialize the walk speed
+	GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
+
+	// start the sprint tick timer
+	GetWorld()->GetTimerManager().SetTimer(SprintTimer, this, &AShooterCharacter::SprintFixedTick, SprintFixedTickTime,
+	                                       true);
 }
 
 void AShooterCharacter::EndPlay(EEndPlayReason::Type EndPlayReason)
@@ -50,17 +60,25 @@ void AShooterCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCo
 	// Set up action bindings
 	if (UEnhancedInputComponent* EnhancedInputComponent = Cast<UEnhancedInputComponent>(PlayerInputComponent))
 	{
+		// Sprinting
+		EnhancedInputComponent->BindAction(SprintAction, ETriggerEvent::Started, this,
+		                                   &AShooterCharacter::DoStartSprint);
+		EnhancedInputComponent->BindAction(SprintAction, ETriggerEvent::Completed, this,
+		                                   &AShooterCharacter::DoEndSprint);
+
 		// Firing
 		EnhancedInputComponent->BindAction(FireAction, ETriggerEvent::Started, this, &AShooterCharacter::DoStartFiring);
-		EnhancedInputComponent->BindAction(FireAction, ETriggerEvent::Completed, this, &AShooterCharacter::DoStopFiring);
+		EnhancedInputComponent->BindAction(FireAction, ETriggerEvent::Completed, this,
+		                                   &AShooterCharacter::DoStopFiring);
 
 		// Switch weapon
-		EnhancedInputComponent->BindAction(SwitchWeaponAction, ETriggerEvent::Triggered, this, &AShooterCharacter::DoSwitchWeapon);
+		EnhancedInputComponent->BindAction(SwitchWeaponAction, ETriggerEvent::Triggered, this,
+		                                   &AShooterCharacter::DoSwitchWeapon);
 	}
-
 }
 
-float AShooterCharacter::TakeDamage(float Damage, struct FDamageEvent const& DamageEvent, AController* EventInstigator, AActor* DamageCauser)
+float AShooterCharacter::TakeDamage(float Damage, struct FDamageEvent const& DamageEvent, AController* EventInstigator,
+                                    AActor* DamageCauser)
 {
 	// ignore if already dead
 	if (CurrentHP <= 0.0f)
@@ -118,7 +136,8 @@ void AShooterCharacter::DoSwitchWeapon()
 			// loop back to the beginning of the array
 			WeaponIndex = 0;
 		}
-		else {
+		else
+		{
 			// select the next weapon index
 			++WeaponIndex;
 		}
@@ -141,12 +160,10 @@ void AShooterCharacter::AttachWeaponMeshes(AShooterWeapon* Weapon)
 	// attach the weapon meshes
 	Weapon->GetFirstPersonMesh()->AttachToComponent(GetFirstPersonMesh(), AttachmentRule, FirstPersonWeaponSocket);
 	Weapon->GetThirdPersonMesh()->AttachToComponent(GetMesh(), AttachmentRule, FirstPersonWeaponSocket);
-	
 }
 
 void AShooterCharacter::PlayFiringMontage(UAnimMontage* Montage)
 {
-	
 }
 
 void AShooterCharacter::AddWeaponRecoil(float Recoil)
@@ -191,7 +208,8 @@ void AShooterCharacter::AddWeaponClass(const TSubclassOf<AShooterWeapon>& Weapon
 		SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 		SpawnParams.TransformScaleMethod = ESpawnActorScaleMethod::MultiplyWithRoot;
 
-		AShooterWeapon* AddedWeapon = GetWorld()->SpawnActor<AShooterWeapon>(WeaponClass, GetActorTransform(), SpawnParams);
+		AShooterWeapon* AddedWeapon = GetWorld()->SpawnActor<AShooterWeapon>(
+			WeaponClass, GetActorTransform(), SpawnParams);
 
 		if (AddedWeapon)
 		{
@@ -244,7 +262,6 @@ AShooterWeapon* AShooterCharacter::FindWeaponOfType(TSubclassOf<AShooterWeapon> 
 
 	// weapon not found
 	return nullptr;
-
 }
 
 void AShooterCharacter::Die()
@@ -260,7 +277,7 @@ void AShooterCharacter::Die()
 	{
 		GM->IncrementTeamScore(TeamByte);
 	}
-		
+
 	// stop character movement
 	GetCharacterMovement()->StopMovementImmediately();
 
@@ -281,4 +298,82 @@ void AShooterCharacter::OnRespawn()
 {
 	// destroy the character to force the PC to respawn
 	Destroy();
+}
+
+void AShooterCharacter::DoStartSprint()
+{
+	// set the sprinting flag
+	bSprinting = true;
+	
+	// are we out of recovery mode?
+	if (!bRecovering)
+	{
+		// set the sprint walk speed
+		GetCharacterMovement()->MaxWalkSpeed = SprintSpeed;
+
+		// call the sprint state changed delegate
+		OnSprintStateChanged.Broadcast(true);
+	}
+}
+
+void AShooterCharacter::DoEndSprint()
+{
+	// set the sprinting flag
+	bSprinting = false;
+
+	// are we out of recovery mode?
+	if (!bRecovering)
+	{
+		// set the default walk speed
+		GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
+
+		// call the sprint state changed delegate
+		OnSprintStateChanged.Broadcast(false);
+	}
+}
+
+void AShooterCharacter::SprintFixedTick()
+{
+	// are we out of recovery, still have stamina and are moving faster than our walk speed?
+	if (bSprinting && !bRecovering && GetVelocity().Length() > WalkSpeed)
+	{
+		// do we still have meter to burn?
+		if (SprintMeter > 0.0f)
+		{
+			// update the sprint meter
+			SprintMeter = FMath::Max(SprintMeter - SprintFixedTickTime, 0.0f);
+
+			// have we run out of stamina?
+			if (SprintMeter <= 0.0f)
+			{
+				// raise the recovering flag
+				bRecovering = true;
+				OnRecoverStateChanged.Broadcast(true);
+				
+				// set the recovering walk speed
+				GetCharacterMovement()->MaxWalkSpeed = RecoveringWalkSpeed;
+			}
+		}
+	}
+	else
+	{
+		// recover stamina
+		SprintMeter = FMath::Min(SprintMeter + SprintFixedTickTime, SprintTime);
+
+		if (SprintMeter >= RecoveryTime)
+		{
+			// lower the recovering flag
+			bRecovering = false;
+			OnRecoverStateChanged.Broadcast(false);
+			
+			// set the walk or sprint speed depending on whether the sprint button is down
+			GetCharacterMovement()->MaxWalkSpeed = bSprinting ? SprintSpeed : WalkSpeed;
+
+			// update the sprint state depending on whether the button is down or not
+			OnSprintStateChanged.Broadcast(bSprinting);
+		}
+	}
+
+	// broadcast the sprint meter updated delegate
+	OnSprintMeterUpdated.Broadcast(SprintMeter / SprintTime);
 }

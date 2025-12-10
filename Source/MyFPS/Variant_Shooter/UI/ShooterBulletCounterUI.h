@@ -23,4 +23,15 @@ public:
 	/** Allows Blueprint to update sub-widgets with the new life total and play a damage effect on the HUD */
 	UFUNCTION(BlueprintImplementableEvent, Category="Shooter", meta=(DisplayName = "Damaged"))
 	void BP_Damaged(float LifePercent);
+
+	/** Passes control to Blueprint to update the sprint meter widgets */
+	UFUNCTION(BlueprintImplementableEvent, Category="Shooter", meta = (DisplayName = "Sprint Meter Updated"))
+	void BP_SprintMeterUpdated(float Percent);
+
+	/** Passes control to Blueprint to update the sprint meter status */
+	UFUNCTION(BlueprintImplementableEvent, Category="Shooter", meta = (DisplayName = "Sprint State Changed"))
+	void BP_SprintStateChanged(bool bSprinting);
+
+	UFUNCTION(BlueprintImplementableEvent, Category="Shooter", meta = (DisplayName = "Recover State Changed"))
+	void BP_RecoverStateChanged(bool bRecovering);
 };
